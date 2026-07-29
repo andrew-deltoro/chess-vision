@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Chess Vision",
+  "version": "1.0.0",
+  "description": "Training-wheels overlay for chess.com: see your vision (green), opponent danger zones (red), contested squares (gold), hanging pieces, and sight-line beams in real time.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "chess-vision@andrew.dev",
+      "strict_min_version": "115.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": ["storage"],
+  "host_permissions": ["*://*.chess.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["*://*.chess.com/*"],
+      "js": ["engine.js", "content.js"],
+      "css": ["overlay.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Chess Vision",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
+  }
+}

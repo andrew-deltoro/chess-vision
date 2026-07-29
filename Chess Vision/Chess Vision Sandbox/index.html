@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Vision — Interactive Sandbox</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0c0f16;
+    --panel: rgba(255,255,255,0.045);
+    --border: rgba(255,255,255,0.1);
+    --text: #e8ecf4;
+    --muted: #8b93a5;
+    --green: #2edcaa;
+    --red: #f43f5e;
+    --gold: #f5b414;
+    --orange: #ff9f0a;
+    --cyan: #22d3ee;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background:
+      radial-gradient(1000px 500px at 15% -10%, rgba(46,220,170,0.09), transparent 60%),
+      radial-gradient(900px 500px at 90% 0%, rgba(244,63,94,0.08), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: Inter, system-ui, sans-serif;
+  }
+  header { text-align: center; padding: 44px 20px 8px; }
+  h1 { font-family: Outfit, Inter, sans-serif; font-size: clamp(30px, 5vw, 46px); font-weight: 800; margin: 0; }
+  h1 .eye { color: var(--green); }
+  .tagline { color: var(--muted); font-size: 15px; margin-top: 8px; }
+  .layout {
+    display: flex; flex-wrap: wrap; gap: 26px; justify-content: center;
+    align-items: flex-start; padding: 28px 20px 60px; max-width: 1200px; margin: 0 auto;
+  }
+  .board-wrap { position: relative; width: min(600px, 92vw); aspect-ratio: 1; border-radius: 14px; overflow: hidden; box-shadow: 0 18px 60px rgba(0,0,0,0.55); }
+  #board { display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); width: 100%; height: 100%; }
+  .cell { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .cell.light { background: #e8ecdd; }
+  .cell.dark { background: #5f7a63; }
+  .cell .pc {
+    font-size: clamp(26px, 5.6vw, 52px); line-height: 1; z-index: 3; pointer-events: none;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.35);
+  }
+  .cell.sel { outline: 3px solid var(--cyan); outline-offset: -3px; }
+  .cell .coord { position: absolute; left: 4px; top: 3px; font-size: 10px; font-weight: 700; opacity: 0.5; color: #1c2620; }
+  #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+  .cv-contested { animation: glow 1.6s ease-in-out infinite; }
+  .cv-pulse { animation: pulse 1.1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes pulse { 0%,100%{transform:scale(1);opacity:.95} 50%{transform:scale(.92);opacity:.55} }
+  @keyframes glow { 0%,100%{opacity:1} 50%{opacity:.55} }
+
+  .side { width: min(360px, 92vw); display: flex; flex-direction: column; gap: 18px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 18px;
+    padding: 18px 20px; backdrop-filter: blur(12px);
+  }
+  .card h2 { font-family: Outfit, Inter, sans-serif; font-size: 16px; margin: 0 0 12px; }
+  .toggles { display: flex; flex-direction: column; gap: 8px; }
+  .tg {
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s;
+    text-align: left; width: 100%;
+  }
+  .tg:hover { background: rgba(255,255,255,0.09); }
+  .tg.on { color: var(--text); border-color: rgba(255,255,255,0.25); background: rgba(255,255,255,0.1); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; opacity: .35; flex: 0 0 auto; }
+  .tg.on .dot { opacity: 1; box-shadow: 0 0 10px currentColor; }
+  .d-green { background: var(--green); color: var(--green); }
+  .d-red { background: var(--red); color: var(--red); }
+  .d-gold { background: var(--gold); color: var(--gold); }
+  .d-orange { background: var(--orange); color: var(--orange); }
+  .d-cyan { background: var(--cyan); color: var(--cyan); }
+  label.op { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 12px; }
+  input[type=range] { width: 100%; accent-color: var(--green); }
+  select, .fen-row input {
+    width: 100%; background: #171b25; color: var(--text); border: 1px solid var(--border);
+    border-radius: 10px; padding: 9px 10px; font-size: 13px; font-family: inherit;
+  }
+  .fen-row { display: flex; gap: 8px; margin-top: 10px; }
+  .btn {
+    background: rgba(46,220,170,0.14); color: var(--green); border: 1px solid rgba(46,220,170,0.4);
+    border-radius: 10px; padding: 9px 14px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { background: rgba(46,220,170,0.24); }
+  ol { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.75; }
+  ol b, code { color: var(--text); }
+  code { background: rgba(255,255,255,0.08); border-radius: 5px; padding: 1px 6px; font-size: 12px; }
+  .note { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Chess Vision <span class="eye">♟👁</span></h1>
+  <div class="tagline">Training-wheels overlay — see what every piece sees. Click a piece, then a square, to move.</div>
+</header>
+
+<div class="layout">
+  <div class="board-wrap">
+    <div id="board"></div>
+    <svg id="overlay" viewBox="0 0 800 800" preserveAspectRatio="none"></svg>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <h2>Vision Modes</h2>
+      <div class="toggles" id="toggles">
+        <button class="tg on" data-key="myVision"><span class="dot d-green"></span>My Vision (White)</button>
+        <button class="tg on" data-key="oppVision"><span class="dot d-red"></span>Opponent Vision (Black)</button>
+        <button class="tg on" data-key="contested"><span class="dot d-gold"></span>Contested Squares</button>
+        <button class="tg on" data-key="hanging"><span class="dot d-orange"></span>Threat Radar</button>
+        <button class="tg on" data-key="rays"><span class="dot d-cyan"></span>Sight Line Beams</button>
+      </div>
+      <label class="op">Overlay opacity
+        <input type="range" id="opacity" min="0.1" max="0.9" step="0.05" value="0.45">
+      </label>
+    </div>
+
+    <div class="card">
+      <h2>Position Presets</h2>
+      <select id="preset">
+        <option value="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR">Standard start</option>
+        <option value="r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR">Scholar's mate threat</option>
+        <option value="r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPP1PPP/R1BQK2R">Italian midgame</option>
+        <option value="r2qkbnr/ppp2ppp/2np4/4p3/2B1P1b1/2N2N2/PPPP1PPP/R1BQK2R">Tactical pin (Bg4)</option>
+        <option value="8/5pk1/6p1/3N4/2r5/8/5PPP/6K1">Knight fork trap</option>
+        <option value="8/8/4k3/8/2R5/8/4K3/7q">Endgame vision</option>
+        <option value="rnb1kbnr/pppp1ppp/8/4p3/5PPq/8/PPPPP2P/RNBQKBNR">Hanging pieces demo</option>
+      </select>
+      <div class="fen-row">
+        <input id="fen" placeholder="Paste any FEN…">
+        <button class="btn" id="loadFen">Load</button>
+      </div>
+      <div class="note">Free-move sandbox: any piece can be moved to any square so you can build scenarios quickly.</div>
+    </div>
+
+    <div class="card">
+      <h2>Install the Firefox Add-on</h2>
+      <ol>
+        <li>Unzip <b>chess-vision-firefox.zip</b>.</li>
+        <li>In Firefox open <code>about:debugging#/runtime/this-firefox</code>.</li>
+        <li>Click <b>Load Temporary Add-on…</b> and pick <code>manifest.json</code>.</li>
+        <li>Visit <b>chess.com</b> and play — the HUD appears automatically. Press <code>V</code> to toggle.</li>
+      </ol>
+      <div class="note">Temporary add-ons unload when Firefox closes. For a permanent install, sign the zip at addons.mozilla.org (free, unlisted channel) or use Firefox Developer Edition with <code>xpinstall.signatures.required = false</code>.</div>
+    </div>
+  </div>
+</div>
+
+<script src="engine.js"></script>
+<script>
+(function () {
+  const E = window.ChessVisionEngine;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const GLYPHS = { wk:'♔', wq:'♕', wr:'♖', wb:'♗', wn:'♘', wp:'♙', bk:'♚', bq:'♛', br:'♜', bb:'♝', bn:'♞', bp:'♟' };
+  const settings = { myVision:true, oppVision:true, contested:true, hanging:true, rays:true, opacity:0.45 };
+
+  let board = E.parseFEN('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR');
+  let selected = null;
+
+  const boardDiv = document.getElementById('board');
+  const overlay = document.getElementById('overlay');
+
+  function xy(f, r) { return [f * 100, (7 - r) * 100]; }
+
+  function svgEl(name, attrs, parent) {
+    const n = document.createElementNS(SVG_NS, name);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    parent.appendChild(n);
+    return n;
+  }
+
+  function drawBoard() {
+    boardDiv.textContent = '';
+    for (let row = 0; row < 8; row++) {         // row 0 = rank 8
+      for (let f = 0; f < 8; f++) {
+        const r = 7 - row;
+        const cell = document.createElement('div');
+        cell.className = 'cell ' + ((f + r) % 2 ? 'light' : 'dark');
+        cell.dataset.f = f; cell.dataset.r = r;
+        if (f === 0) {
+          const c = document.createElement('span');
+          c.className = 'coord'; c.textContent = r + 1;
+          cell.appendChild(c);
+        }
+        const piece = board[r][f];
+        if (piece) {
+          const p = document.createElement('span');
+          p.className = 'pc';
+          p.textContent = GLYPHS[piece];
+          p.style.color = piece[0] === 'w' ? '#fff' : '#15181f';
+          cell.appendChild(p);
+        }
+        if (selected && selected[0] === f && selected[1] === r) cell.classList.add('sel');
+        cell.addEventListener('click', () => onCell(f, r));
+        boardDiv.appendChild(cell);
+      }
+    }
+  }
+
+  function onCell(f, r) {
+    if (selected) {
+      const [sf, sr] = selected;
+      if (sf === f && sr === r) { selected = null; }
+      else if (board[sr][sf]) {
+        board[r][f] = board[sr][sf];
+        board[sr][sf] = null;
+        selected = null;
+      }
+    } else if (board[r][f]) {
+      selected = [f, r];
+    }
+    refresh();
+  }
+
+  function render() {
+    overlay.textContent = '';
+    const defs = svgEl('defs', {}, overlay);
+    for (const [id, color] of [['aw','rgba(34,211,168,0.9)'], ['ab','rgba(244,63,94,0.9)']]) {
+      const m = svgEl('marker', { id, viewBox:'0 0 10 10', refX:'8', refY:'5', markerWidth:'4.5', markerHeight:'4.5', orient:'auto-start-reverse' }, defs);
+      svgEl('path', { d:'M 0 0 L 10 5 L 0 10 z', fill: color }, m);
+    }
+
+    const { counts, rays, hanging } = E.analyze(board);
+    const op = settings.opacity;
+
+    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+      const w = counts.w[r][f], b = counts.b[r][f];
+      if (!w && !b) continue;
+      let fill = null, cls = '';
+      if (w && b && settings.contested) { fill = 'rgba(245,180,20,VAL)'; cls = 'cv-contested'; }
+      else if (w && !b && settings.myVision) fill = 'rgba(30,220,170,VAL)';
+      else if (b && !w && settings.oppVision) fill = 'rgba(240,60,90,VAL)';
+      else if (w && b && settings.myVision && settings.oppVision) fill = 'rgba(245,180,20,VAL)';
+      else if (w && b && settings.myVision) fill = 'rgba(30,220,170,VAL)';
+      else if (w && b && settings.oppVision) fill = 'rgba(240,60,90,VAL)';
+      if (!fill) continue;
+      const intensity = Math.min(1, 0.55 + 0.15 * Math.max(w, b));
+      const [x, y] = xy(f, r);
+      svgEl('rect', { x:x+5, y:y+5, width:90, height:90, rx:14, class:cls, fill: fill.replace('VAL', (op*intensity).toFixed(3)) }, overlay);
+    }
+
+    if (settings.rays) {
+      for (const ray of rays) {
+        if (ray.type === 'p' || ray.type === 'k') continue;
+        if (ray.color === 'w' && !settings.myVision) continue;
+        if (ray.color === 'b' && !settings.oppVision) continue;
+        const [x1, y1] = xy(ray.fromF, ray.fromR);
+        const [x2, y2] = xy(ray.toF, ray.toR);
+        svgEl('line', {
+          x1:x1+50, y1:y1+50, x2:x2+50, y2:y2+50,
+          stroke: ray.color === 'w' ? 'rgba(34,211,168,0.5)' : 'rgba(244,63,94,0.5)',
+          'stroke-width': ray.type === 'n' ? 4 : 6, 'stroke-linecap':'round',
+          'stroke-dasharray': ray.type === 'n' ? '4 10' : 'none',
+          'marker-end': 'url(#a' + ray.color + ')',
+        }, overlay);
+      }
+    }
+
+    if (settings.hanging) {
+      for (const h of hanging) {
+        const [x, y] = xy(h.f, h.r);
+        const stroke = h.level === 'hanging' ? 'rgba(255,45,85,0.95)' : 'rgba(255,159,10,0.95)';
+        svgEl('circle', { cx:x+50, cy:y+50, r:44, fill:'none', stroke, 'stroke-width':5, class:'cv-pulse' }, overlay);
+        svgEl('circle', { cx:x+82, cy:y+18, r:15, fill:stroke }, overlay);
+        const t = svgEl('text', { x:x+82, y:y+24, 'text-anchor':'middle', 'font-size':'22', 'font-weight':'800', fill:'#fff', 'font-family':'Inter, Arial' }, overlay);
+        t.textContent = '!';
+      }
+    }
+  }
+
+  function refresh() { drawBoard(); render(); }
+
+  document.querySelectorAll('.tg').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.key;
+      settings[key] = !settings[key];
+      btn.classList.toggle('on', settings[key]);
+      render();
+    });
+  });
+  document.getElementById('opacity').addEventListener('input', (e) => {
+    settings.opacity = parseFloat(e.target.value);
+    render();
+  });
+  document.getElementById('preset').addEventListener('change', (e) => {
+    board = E.parseFEN(e.target.value);
+    selected = null;
+    refresh();
+  });
+  document.getElementById('loadFen').addEventListener('click', () => {
+    const v = document.getElementById('fen').value.trim();
+    if (!v) return;
+    try { board = E.parseFEN(v); selected = null; refresh(); }
+    catch (err) { alert('Invalid FEN'); }
+  });
+
+  refresh();
+})();
+</script>
+<script data-pplx-inline-edit>
+(function () {
+  if (window === window.top) return;
+
+  const allowedParentOrigins = ["https://www.perplexity.ai","https://perplexity.ai","https://testing.perplexity.ai","https://staging.perplexity.ai","https://*.preview.i.perplexity.ai","http://perplexity.localhost","http://localhost:1420","http://127.0.0.1:1420","http://localhost:3000","http://127.0.0.1:3000","http://localhost:5173","http://127.0.0.1:5173"];
+  const MAX_FONT_BYTES = 500 * 1024;
+  const MAX_TOTAL_FONT_BYTES = 2 * 1024 * 1024;
+  let scrollForwarding = false;
+  let scrollRaf = 0;
+  let trustedTopOrigin = null;
+
+  // Allow entries like "https://*.preview.i.perplexity.ai" — the wildcard
+  // matches a single DNS label (no dots), so "https://*.foo" cannot stretch
+  // across multiple labels.
+  function matchesAllowedOrigin(origin) {
+    if (!origin) return false;
+    for (const entry of allowedParentOrigins) {
+      if (!entry.includes("*")) {
+        if (entry === origin) return true;
+        continue;
+      }
+      const pattern = new RegExp(
+        "^" +
+          entry.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^.]+") +
+          "$",
+      );
+      if (pattern.test(origin)) return true;
+    }
+    return false;
+  }
+
+  // Trust decision: when the sender is same-origin-visible (event.origin is a
+  // real origin like https://www.perplexity.ai) we trust event.origin directly.
+  // When event.origin is "null" (opaque broker srcdoc), we fall back to the
+  // broker's stamped `parentOrigin` to identify the top window. The fallback
+  // is claim-only — we rely on the browser's native `targetOrigin` enforcement
+  // on the response path (see postToTrustedTop) to ensure replies can't be
+  // delivered to anyone but the actual top window of that claimed origin.
+  function getTrustedParentOrigin(event) {
+    const forwardedParentOrigin =
+      typeof event.data.parentOrigin === "string" ? event.data.parentOrigin : null;
+    const parentOrigin = event.origin === "null" ? forwardedParentOrigin : event.origin;
+    return matchesAllowedOrigin(parentOrigin) ? parentOrigin : null;
+  }
+
+  // All responses go to window.top with targetOrigin = the allowlisted origin.
+  // An attacker that iframes us inside their own null-origin broker can claim
+  // any parentOrigin they like, but the browser will drop the reply whenever
+  // the real top's origin doesn't match — so the screenshot never leaves.
+  function postToTrustedTop(message) {
+    if (!trustedTopOrigin) return;
+    try {
+      window.top.postMessage(message, trustedTopOrigin);
+    } catch (_error) {}
+  }
+
+  function inlineAll(original, clone) {
+    if (original.nodeType !== 1 || clone.nodeType !== 1) return;
+
+    try {
+      const computedStyle = getComputedStyle(original);
+      // cssText on a computed style is the serialized declaration in modern
+      // Chromium/Safari — a single read beats enumerating ~400 longhand
+      // properties. Firefox returns "" here, so we fall back on empty.
+      const serialized = computedStyle.cssText;
+      if (serialized) {
+        clone.style.cssText = serialized;
+      } else {
+        const parts = new Array(computedStyle.length);
+        for (let index = 0; index < computedStyle.length; index += 1) {
+          const property = computedStyle[index];
+          parts[index] = `${property}:${computedStyle.getPropertyValue(property)};`;
+        }
+        clone.style.cssText = parts.join("");
+      }
+    } catch (_error) {}
+
+    const originalChildren = original.children;
+    const clonedChildren = clone.children;
+    for (
+      let index = 0;
+      index < originalChildren.length && index < clonedChildren.length;
+      index += 1
+    ) {
+      inlineAll(originalChildren[index], clonedChildren[index]);
+    }
+  }
+
+  function extractFontUrl(srcValue) {
+    const matches = [
+      ...srcValue.matchAll(
+        /url\(["']?([^"')]+)["']?\)(?:\s*format\(["']?([^"')]+)["']?\))?/gi,
+      ),
+    ];
+    if (matches.length === 0) return null;
+    const woff2 = matches.find((m) => m[2] && m[2].toLowerCase().includes("woff2"));
+    if (woff2) return woff2[1];
+    const woff = matches.find((m) => m[2] && m[2].toLowerCase().includes("woff"));
+    if (woff) return woff[1];
+    return matches[0][1];
+  }
+
+  // Cache resolved font URL -> data URI across captures. Fonts on a page
+  // essentially never change, and a batch run emits multiple captures back to
+  // back — without this we'd refetch + re-base64 every time.
+  const fontDataUriCache = new Map();
+  const SRC_DECLARATION_RE = /src\s*:\s*[^;}]+/i;
+
+  async function fetchAsDataUri(url) {
+    if (fontDataUriCache.has(url)) return fontDataUriCache.get(url);
+    let dataUri = null;
+    try {
+      const response = await fetch(url, { mode: "cors", credentials: "omit" });
+      if (response.ok) {
+        const blob = await response.blob();
+        if (blob.size <= MAX_FONT_BYTES) {
+          dataUri = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () =>
+              resolve(typeof reader.result === "string" ? reader.result : null);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
+          });
+        }
+      }
+    } catch (_error) {
+      dataUri = null;
+    }
+    fontDataUriCache.set(url, dataUri);
+    return dataUri;
+  }
+
+  function collectFontFaceRuleTexts() {
+    const rules = [];
+    for (const sheet of document.styleSheets) {
+      let cssRules;
+      try {
+        cssRules = sheet.cssRules;
+      } catch (_error) {
+        continue;
+      }
+      if (!cssRules) continue;
+      for (const rule of cssRules) {
+        const cssText = rule.cssText || "";
+        if (cssText.startsWith("@font-face")) rules.push(cssText);
+      }
+    }
+    return rules;
+  }
+
+  async function buildInlinedFontCss() {
+    const ruleTexts = collectFontFaceRuleTexts();
+    if (ruleTexts.length === 0) return null;
+
+    const resolved = ruleTexts.map((cssText) => {
+      if (!SRC_DECLARATION_RE.test(cssText)) return null;
+      const srcMatch = cssText.match(/src\s*:\s*([^;}]+)[;}]/i);
+      if (!srcMatch) return null;
+      const url = extractFontUrl(srcMatch[1]);
+      if (!url) return null;
+      try {
+        return { cssText, url: new URL(url, document.baseURI).href };
+      } catch (_error) {
+        return null;
+      }
+    });
+
+    const dataUris = await Promise.all(
+      resolved.map((entry) => (entry ? fetchAsDataUri(entry.url) : Promise.resolve(null))),
+    );
+
+    const inlined = [];
+    let totalBytes = 0;
+    for (let index = 0; index < resolved.length; index += 1) {
+      const entry = resolved[index];
+      const dataUri = dataUris[index];
+      if (!entry || !dataUri) continue;
+      const approxBytes = dataUri.length * 0.75;
+      if (totalBytes + approxBytes > MAX_TOTAL_FONT_BYTES) break;
+      totalBytes += approxBytes;
+      inlined.push(entry.cssText.replace(SRC_DECLARATION_RE, `src: url("${dataUri}")`));
+    }
+    return inlined.length > 0 ? inlined.join("\n") : null;
+  }
+
+  function stripExternal(clone) {
+    const images = clone.querySelectorAll("img");
+    for (let index = 0; index < images.length; index += 1) {
+      const src = images[index].getAttribute("src");
+      if (src && !src.startsWith("data:")) images[index].removeAttribute("src");
+    }
+
+    const elements = clone.querySelectorAll("*");
+    for (let index = 0; index < elements.length; index += 1) {
+      const style = elements[index].style.cssText;
+      if (style && style.includes("url(")) {
+        elements[index].style.cssText = style.replace(
+          /url\(["']?(?!data:)[^)"']*["']?\)/gi,
+          "none",
+        );
+      }
+    }
+  }
+
+  function emitScroll() {
+    scrollRaf = 0;
+    if (!scrollForwarding) return;
+    postToTrustedTop({
+      type: "INLINE_EDIT_SCROLL",
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+    });
+  }
+
+  window.addEventListener(
+    "scroll",
+    function () {
+      if (!scrollForwarding || scrollRaf) return;
+      scrollRaf = requestAnimationFrame(emitScroll);
+    },
+    { passive: true, capture: true },
+  );
+
+  async function handleCaptureRequest(event) {
+    const requestId = event.data.requestId;
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+
+    function postResult(dataUrl) {
+      postToTrustedTop({
+        type: "INLINE_EDIT_SCREENSHOT_RESULT",
+        requestId,
+        dataUrl,
+        scrollX,
+        scrollY,
+      });
+    }
+
+    try {
+      // Wait for any pending web fonts to resolve so both inline metrics and
+      // the @font-face inlining below see the same loaded faces.
+      if (document.fonts && document.fonts.ready) {
+        try {
+          await document.fonts.ready;
+        } catch (_error) {}
+      }
+
+      const clone = document.documentElement.cloneNode(true);
+      inlineAll(document.documentElement, clone);
+
+      const removedNodes = clone.querySelectorAll("script,link[rel=\"stylesheet\"],style");
+      for (let index = 0; index < removedNodes.length; index += 1) {
+        removedNodes[index].remove();
+      }
+
+      stripExternal(clone);
+
+      // Re-embed web fonts as data-URI @font-face rules so the SVG rasterizer
+      // can resolve them — external font URLs aren't fetched during
+      // foreignObject rendering, which would otherwise force a fallback face
+      // and change text metrics.
+      const inlinedFontCss = await buildInlinedFontCss();
+      if (inlinedFontCss) {
+        const styleEl = document.createElement("style");
+        styleEl.textContent = inlinedFontCss;
+        const head = clone.querySelector("head");
+        if (head) head.appendChild(styleEl);
+        else clone.insertBefore(styleEl, clone.firstChild);
+      }
+
+      const html = new XMLSerializer().serializeToString(clone);
+      const svg =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+        '<foreignObject width="100%" height="100%">' +
+        `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px;height:${height}px;overflow:hidden">` +
+        `<div style="position:relative;left:-${scrollX}px;top:-${scrollY}px">` +
+        html +
+        "</div></div></foreignObject></svg>";
+      const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      const image = new Image();
+      image.onload = function () {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext("2d").drawImage(image, 0, 0);
+        postResult(canvas.toDataURL("image/png"));
+      };
+      image.onerror = function () {
+        postResult(null);
+      };
+      image.src = svgUrl;
+    } catch (_error) {
+      postResult(null);
+    }
+  }
+
+  window.addEventListener("message", function (event) {
+    if (!event.data) return;
+    // Only accept messages from the direct parent frame. Blocks sibling /
+    // unrelated-window postMessage senders that could otherwise reach us.
+    if (event.source !== window.parent) return;
+
+    const trustedParentOrigin = getTrustedParentOrigin(event);
+    if (!trustedParentOrigin) return;
+    trustedTopOrigin = trustedParentOrigin;
+
+    if (event.data.type === "INLINE_EDIT_SCROLL_START") {
+      scrollForwarding = true;
+      emitScroll();
+      return;
+    }
+
+    if (event.data.type === "INLINE_EDIT_SCROLL_STOP") {
+      scrollForwarding = false;
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
+      return;
+    }
+
+    if (event.data.type !== "INLINE_EDIT_CAPTURE_REQUEST") return;
+
+    handleCaptureRequest(event);
+  });
+})();
+
+
+</script></body>
+</html>
